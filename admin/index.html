@@ -62,10 +62,13 @@ label.field { display: grid; gap: 6px; font-size: 13px; color: var(--ink-3); }
 .grid { display: grid; gap: 20px 16px; }
 .grid.work { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 .grid.reels { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-.card { position: relative; border-radius: 8px; padding: 6px; border: 1px solid transparent; cursor: grab; user-select: none; transition: border-color .15s, opacity .15s; }
+.card { position: relative; border-radius: 8px; padding: 6px; border: 1px solid transparent; cursor: grab; user-select: none; transition: border-color .15s, opacity .2s, transform .3s var(--ease-ui); }
 .card:hover { border-color: var(--line-strong); }
-.card.dragging { opacity: .35; }
-.card.target { border-color: var(--accent); }
+/* The card being dragged leaves a marked slot; the others move aside as it travels */
+.card.dragging { opacity: .45; transform: scale(.96); border: 1px dashed var(--accent); }
+.card.leaving { opacity: 0; transform: scale(.9); pointer-events: none; }
+.card.arriving { animation: card-in .5s var(--spring); }
+@keyframes card-in { from { opacity: 0; transform: scale(.88); } }
 .thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 5px; overflow: hidden; background: var(--panel); }
 .reels .thumb { aspect-ratio: 9 / 16; }
 .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
@@ -114,8 +117,26 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid currentColor;
 .fr .mv { position: absolute; right: 4px; bottom: 4px; display: flex; gap: 3px; }
 .fr .mv button { width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(0,0,0,.75); cursor: pointer; font-size: 12px; }
 .empty { color: var(--ink-3); font-size: 13px; }
-.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 20; background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 999px; padding: 12px 20px; font-size: 14px; max-width: calc(100vw - 32px); box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 14px; animation: toast-in .4s var(--ease-ui); background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 999px; padding: 12px 20px; font-size: 14px; max-width: calc(100vw - 32px); box-shadow: 0 10px 30px rgba(0,0,0,.4); }
 .toast.ok { border-color: rgba(143,209,158,.5); } .toast.err { border-color: rgba(229,120,106,.6); }
+.toast button { border: 0; background: none; color: var(--accent); font-weight: 600; cursor: pointer; padding: 6px 2px; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 16px); } }
+:root { --ease-ui: cubic-bezier(0.32, 0.72, 0, 1); --spring: cubic-bezier(0.34, 1.56, 0.64, 1); }
+/* Press: buttons give a little and spring back */
+.btn, .icon, .edit, .tab, .fr .x, .fr .mv button, .toast button { transition: transform .45s var(--spring), background-color .2s, color .2s, border-color .2s, opacity .2s; }
+.btn:active:not(:disabled), .icon:active:not(:disabled), .edit:active, .tab:active, .fr .x:active, .fr .mv button:active, .toast button:active { transform: scale(.94); transition-duration: .08s; }
+/* Editor tabs: one pill slides between them */
+.tabs { position: relative; }
+.tabs .t-ind { position: absolute; left: 0; top: 0; border-radius: 999px; background: var(--ink); pointer-events: none; transition: transform .42s cubic-bezier(.34,1.3,.64,1), width .42s cubic-bezier(.34,1.3,.64,1); }
+.tabs.has-ind .tab { position: relative; z-index: 1; }
+.tabs.has-ind .tab[aria-selected="true"] { background: transparent; }
+.fr { transition: opacity .2s, transform .3s var(--ease-ui); }
+.fr.arriving { animation: card-in .45s var(--spring); }
+@media (prefers-reduced-motion: reduce) {
+  .card, .fr, .tabs .t-ind, .btn, .icon, .edit, .tab { transition: none !important; }
+  .card.arriving, .fr.arriving, .toast { animation: none; }
+  .btn:active, .icon:active, .edit:active, .tab:active { transform: none; }
+}
 .tabs { display: flex; gap: 6px; }
 .tab { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-strong); background: transparent; cursor: pointer; font-size: 14px; }
 .tab[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
@@ -323,6 +344,7 @@ textarea { min-height: 110px; padding: 10px 12px; border-radius: 8px; border: 1p
   </div>
 </dialog>
 
+<script src="mp4-muxer.js"></script>
 <script>
 // Shared by the admin panel: turns the SITE object back into a readable data/site.js
 var SITE_HEADER = [
@@ -372,11 +394,31 @@ function serializeSite(site) {
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
-  function toast(msg, kind, ms) {
+  function toast(msg, kind, ms, action) {
     document.querySelectorAll('.toast').forEach(function (x) { x.remove(); });
-    var t = document.createElement('div'); t.className = 'toast ' + (kind || ''); t.setAttribute('role', 'status'); t.textContent = msg;
+    var t = document.createElement('div'); t.className = 'toast ' + (kind || ''); t.setAttribute('role', 'status');
+    var span = document.createElement('span'); span.textContent = msg; t.appendChild(span);
+    if (action) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = action.label;
+      b.addEventListener('click', function () { t.remove(); action.run(); });
+      t.appendChild(b);
+    }
     var d = document.getElementById('editor');
     (d && d.open ? d : document.body).appendChild(t); setTimeout(function () { t.remove(); }, ms || 4000);
+  }
+  var REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Cards glide from where they were to where they are now
+  function flip(container, update) {
+    var before = {};
+    container.querySelectorAll('[data-slug]').forEach(function (c) { before[c.dataset.slug] = c.getBoundingClientRect(); });
+    update();
+    if (REDUCED) return;
+    container.querySelectorAll('[data-slug]').forEach(function (c) {
+      var a = before[c.dataset.slug]; if (!a || !c.animate) return;
+      var b = c.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
+      if (!dx && !dy) return;
+      c.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+    });
   }
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
@@ -622,31 +664,46 @@ function serializeSite(site) {
       var b = e.target.closest('[data-move]'); if (!b) return;
       var list = group(g), i = +c.dataset.i, j = i + +b.dataset.move;
       if (j < 0 || j >= list.length) return;
-      list.splice(j, 0, list.splice(i, 1)[0]); setGroup(g, list); render();
+      list.splice(j, 0, list.splice(i, 1)[0]); setGroup(g, list);
+      flip(el, render);
       var again = el.querySelector('.card[data-i="' + j + '"] [data-move="' + b.dataset.move + '"]');
       if (again && !again.disabled) again.focus();
     });
+    var dragEl = null, dropped = false, lastOver = null, lastSwap = 0;
     el.addEventListener('dragstart', function (e) {
       var c = e.target.closest('.card'); if (!c) return;
-      from = +c.dataset.i; fromG = g; c.classList.add('dragging');
+      from = +c.dataset.i; fromG = g; dragEl = c; dropped = false;
       e.dataTransfer.effectAllowed = 'move';
       try { e.dataTransfer.setData('text/plain', c.dataset.slug); } catch (x) {}
+      // the browser takes its drag picture first, then the slot is marked
+      requestAnimationFrame(function () { if (dragEl === c) c.classList.add('dragging'); });
     });
     el.addEventListener('dragover', function (e) {
-      var c = e.target.closest('.card'); if (!c || from === null || fromG !== g) return;
+      if (!dragEl || fromG !== g) return;
       e.preventDefault();
-      document.querySelectorAll('.card.target').forEach(function (x) { if (x !== c) x.classList.remove('target'); });
-      c.classList.add('target');
+      var c = e.target.closest('.card');
+      if (!c || c === dragEl) return;
+      var now = Date.now();
+      if (c === lastOver && now - lastSwap < 350) return; // let the move finish before swapping back
+      lastOver = c; lastSwap = now;
+      var cards = Array.prototype.slice.call(el.querySelectorAll('.card'));
+      var after = cards.indexOf(dragEl) < cards.indexOf(c);
+      flip(el, function () { el.insertBefore(dragEl, after ? c.nextSibling : c); });
     });
-    el.addEventListener('drop', function (e) {
-      var c = e.target.closest('.card'); if (!c || from === null || fromG !== g) return;
-      e.preventDefault();
-      var list = group(g); list.splice(+c.dataset.i, 0, list.splice(from, 1)[0]);
-      setGroup(g, list); from = null; render();
-    });
+    el.addEventListener('drop', function (e) { if (dragEl && fromG === g) { e.preventDefault(); dropped = true; } });
     el.addEventListener('dragend', function () {
-      from = null;
-      document.querySelectorAll('.card').forEach(function (x) { x.classList.remove('dragging', 'target'); });
+      var moved = dragEl;
+      from = null; dragEl = null; lastOver = null;
+      if (!moved) return;
+      moved.classList.remove('dragging');
+      // What is on screen is the order: the card stays where it was last placed
+      var list = Array.prototype.map.call(el.querySelectorAll('.card'), function (x) { return x.dataset.slug; });
+      setGroup(g, list);
+      render();
+      if (!REDUCED) {
+        var back = el.querySelector('.card[data-slug="' + moved.dataset.slug + '"]');
+        if (back && back.animate) back.animate([{ transform: 'scale(.96)' }, { transform: 'none' }], { duration: 450, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' });
+      }
     });
   });
 
@@ -657,12 +714,32 @@ function serializeSite(site) {
   var wm = null;      // working media: { cover, frames: {name: {blob,url}} }
   var wTrusted = false;
 
+  var tabsEl = document.querySelector('#editor .tabs'), tInd = document.createElement('i'), tabNow = null;
+  tInd.className = 't-ind'; tInd.setAttribute('aria-hidden', 'true');
+  tabsEl.insertBefore(tInd, tabsEl.firstChild); tabsEl.classList.add('has-ind');
+  function placeTab(instant) {
+    var on = tabsEl.querySelector('.tab[aria-selected="true"]');
+    if (!on || !on.offsetWidth) return;
+    if (instant) tInd.style.transition = 'none';
+    tInd.style.width = on.offsetWidth + 'px'; tInd.style.height = on.offsetHeight + 'px';
+    tInd.style.transform = 'translate(' + on.offsetLeft + 'px,' + on.offsetTop + 'px)';
+    if (instant) { void tInd.offsetWidth; tInd.style.transition = ''; }
+  }
+  if ('ResizeObserver' in window) new ResizeObserver(function () { placeTab(true); }).observe(tabsEl);
   function showTab(which) {
+    var prev = dlg.open ? tabNow : null; tabNow = which;
     $('tabInfo').setAttribute('aria-selected', which === 'info');
     $('tabMedia').setAttribute('aria-selected', which === 'media');
     $('paneInfo').hidden = which !== 'info';
     $('paneMedia').hidden = which !== 'media';
     if (which !== 'media') video.pause();
+    var opening = !dlg.open;
+    requestAnimationFrame(function () { placeTab(opening || !prev); });
+    // the new pane comes in from the side of the tab you moved to
+    if (prev && prev !== which && !REDUCED) {
+      var pane = which === 'info' ? $('paneInfo') : $('paneMedia'), d = which === 'media' ? 1 : -1;
+      if (pane.animate) pane.animate([{ opacity: 0, transform: 'translateX(' + d * 24 + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+    }
   }
   $('tabInfo').addEventListener('click', function () { showTab('info'); });
   $('tabMedia').addEventListener('click', function () { showTab('media'); });
@@ -833,14 +910,31 @@ function serializeSite(site) {
     if (!$('fVertical').checked && (!f.value || f.value === '9:16')) f.value = '16:9';
     readForm(); drawMedia();
   });
+  // Delete right away, with an undo instead of a confirmation dialog
   $('edDelete').addEventListener('click', function () {
-    if (!cur || !window.confirm('Видалити «' + wp.title + '» з сайту? Обкладинка й кадри теж видаляться після публікації.')) return;
-    draft.projects = draft.projects.filter(function (p) { return p.slug !== cur; });
-    draft.order = draft.order.filter(function (s) { return s !== cur; });
-    draft.projects.forEach(function (p) { if (p.parent === cur) delete p.parent; });
-    delete media[cur];
-    video.pause(); dlg.close(); render();
-    toast('Видалено. Натисніть «Опублікувати», щоб прибрати з сайту.', 'ok');
+    if (!cur) return;
+    var slug = cur, title = wp.title;
+    var snapDraft = clone(draft), snapMedia = media[slug];
+    video.pause(); dlg.close();
+    var card = document.querySelector('.card[data-slug="' + slug + '"]');
+    var apply = function () {
+      var grid = card && card.parentNode;
+      var go = function () {
+        draft.projects = draft.projects.filter(function (p) { return p.slug !== slug; });
+        draft.order = draft.order.filter(function (s) { return s !== slug; });
+        draft.projects.forEach(function (p) { if (p.parent === slug) delete p.parent; });
+        delete media[slug];
+        render();
+      };
+      if (grid) flip(grid, go); else go();
+    };
+    if (card && !REDUCED) { card.classList.add('leaving'); setTimeout(apply, 220); } else apply();
+    toast('«' + title + '» видалено', 'ok', 7000, { label: 'Повернути', run: function () {
+      draft = snapDraft; if (snapMedia) media[slug] = snapMedia;
+      flip($('board'), render);
+      var back = document.querySelector('.card[data-slug="' + slug + '"]');
+      if (back) { back.classList.add('arriving'); back.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' }); }
+    } });
   });
 
   function frameUrl(name) { return wm.frames[name] ? wm.frames[name].url : imgUrl(cur, name); }
@@ -873,7 +967,16 @@ function serializeSite(site) {
   $('tray').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     var i, fr = wp.frames;
-    if (b.dataset.del != null) fr.splice(+b.dataset.del, 1);
+    if (b.dataset.del != null) {
+      var at = +b.dataset.del, gone = fr.splice(at, 1)[0], keep = wm.frames[gone];
+      drawMedia();
+      toast('Кадр прибрано', 'ok', 6000, { label: 'Повернути', run: function () {
+        fr.splice(Math.min(at, fr.length), 0, gone); if (keep) wm.frames[gone] = keep;
+        drawMedia();
+        var el = $('tray').children[at]; if (el) el.classList.add('arriving');
+      } });
+      return;
+    }
     else if (b.dataset.up != null && (i = +b.dataset.up) > 0) fr.splice(i - 1, 0, fr.splice(i, 1)[0]);
     else if (b.dataset.down != null && (i = +b.dataset.down) < fr.length - 1) fr.splice(i + 1, 0, fr.splice(i, 1)[0]);
     drawMedia();
@@ -954,7 +1057,97 @@ function serializeSite(site) {
     return '';
   }
   var recording = false;
+
+  // Main path: frame by frame through WebCodecs into a regular MP4 (H.264, moov at the start),
+  // which plays everywhere, iPhone included. MediaRecorder below is only a fallback.
+  function seekTo(t) {
+    return new Promise(function (res) {
+      var done = false, fin = function () { if (done) return; done = true; video.removeEventListener('seeked', fin); res(); };
+      video.addEventListener('seeked', fin);
+      video.currentTime = t;
+      setTimeout(fin, 3000);
+    });
+  }
+  async function encodePreview(seconds, longSide, bitrate, onProgress) {
+    var w = video.videoWidth, h = video.videoHeight, s = Math.min(1, longSide / Math.max(w, h));
+    var W = Math.round(w * s / 2) * 2, H = Math.round(h * s / 2) * 2;
+    var fpsOut = Math.min(30, Math.round(parseFloat($('fps').value)) || 25);
+    var start = video.currentTime, end = Math.min(video.duration, start + seconds);
+    if (end - start < 0.5) throw new Error('до кінця відео лишилось замало. Поставте відео раніше');
+    var config = null, codecs = ['avc1.4d401f', 'avc1.4d4028', 'avc1.42001f', 'avc1.42002a'];
+    for (var k = 0; k < codecs.length && !config; k++) {
+      var c0 = { codec: codecs[k], width: W, height: H, bitrate: bitrate, framerate: fpsOut, avc: { format: 'avc' }, latencyMode: 'quality' };
+      try { if ((await VideoEncoder.isConfigSupported(c0)).supported) config = c0; } catch (e) {}
+    }
+    if (!config) throw new Error('браузер не має кодека H.264');
+    var muxer = new Mp4Muxer.Muxer({
+      target: new Mp4Muxer.ArrayBufferTarget(),
+      video: { codec: 'avc', width: W, height: H, frameRate: fpsOut },
+      fastStart: 'in-memory', firstTimestampBehavior: 'offset'
+    });
+    var failure = null;
+    var enc = new VideoEncoder({ output: function (chunk, meta) { muxer.addVideoChunk(chunk, meta); }, error: function (e) { failure = e; } });
+    enc.configure(config);
+    var canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+    var ctx = canvas.getContext('2d'); ctx.imageSmoothingQuality = 'high';
+    var step = 1e6 / fpsOut, count = 0, lastTs = -1;
+    var grabFrame = function (mediaTime) {
+      var ts = Math.round((mediaTime - start) * 1e6);
+      if (ts <= lastTs) return;
+      lastTs = ts;
+      ctx.drawImage(video, 0, 0, W, H);
+      var frame = new VideoFrame(canvas, { timestamp: ts, duration: Math.round(step) });
+      enc.encode(frame, { keyFrame: count % (fpsOut * 2) === 0 });
+      frame.close(); count++;
+      onProgress(Math.min(1, (mediaTime - start) / (end - start)));
+    };
+    try {
+      video.pause();
+      await seekTo(start);
+      if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
+        // Real time: every frame the player shows is encoded with its own time
+        await new Promise(function (res, rej) {
+          var finished = false;
+          var stop = function () { if (finished) return; finished = true; video.pause(); res(); };
+          var onFrame = function (now, meta) {
+            if (finished) return;
+            if (failure) { finished = true; video.pause(); rej(failure); return; }
+            if (meta.mediaTime >= end - 0.001) { stop(); return; }
+            grabFrame(meta.mediaTime);
+            video.requestVideoFrameCallback(onFrame);
+          };
+          video.addEventListener('ended', stop, { once: true });
+          video.muted = true;
+          video.requestVideoFrameCallback(onFrame);
+          var pr = video.play(); if (pr && pr.catch) pr.catch(function (e) { finished = true; rej(e); });
+          setTimeout(stop, (end - start) * 1000 + 8000);
+        });
+      } else {
+        // Older browsers: seek frame by frame (slower)
+        var n = Math.max(1, Math.round((end - start) * fpsOut));
+        for (var i = 0; i < n; i++) {
+          if (failure) throw failure;
+          await seekTo(start + i / fpsOut);
+          grabFrame(start + i / fpsOut);
+          while (enc.encodeQueueSize > 4) await new Promise(function (r) { setTimeout(r, 5); });
+        }
+      }
+      if (!count) throw new Error('не вдалося взяти жодного кадру');
+      await enc.flush();
+      if (failure) throw failure;
+      muxer.finalize();
+    } finally {
+      try { enc.close(); } catch (e) {}
+      video.currentTime = start;
+    }
+    var blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+    return { blob: blob, url: URL.createObjectURL(blob), ext: 'mp4' };
+  }
   function recordPreview(seconds, longSide, bitrate, onProgress) {
+    if (window.VideoEncoder && window.VideoFrame && window.Mp4Muxer) return encodePreview(seconds, longSide, bitrate, onProgress);
+    return recordPreviewLive(seconds, longSide, bitrate, onProgress);
+  }
+  function recordPreviewLive(seconds, longSide, bitrate, onProgress) {
     return new Promise(function (res, rej) {
       var type = recType();
       if (!type || !HTMLCanvasElement.prototype.captureStream) { rej(new Error('цей браузер не вміє записувати відео. Відкрийте адмінку в Chrome')); return; }
@@ -995,7 +1188,7 @@ function serializeSite(site) {
     recording = true;
     var btn = $('pvRec'), label = btn.textContent, isSr = cur === SR;
     btn.disabled = true;
-    recordPreview(parseFloat($('pvLen').value), isSr ? 1280 : 720, isSr ? 2000000 : 1100000, function (k) { btn.textContent = 'Записую… ' + Math.round(k * 100) + '%'; })
+    recordPreview(parseFloat($('pvLen').value), isSr ? 1280 : 720, isSr ? 1800000 : 900000, function (k) { btn.textContent = 'Записую… ' + Math.round(k * 100) + '%'; })
       .then(function (clip) {
         wm.preview = clip; wm.pvRemoved = false; drawMedia();
         toast('Превʼю готове: ' + (clip.blob.size / 1048576).toFixed(1) + ' МБ', 'ok', 3000);
