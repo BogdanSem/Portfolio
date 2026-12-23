@@ -368,15 +368,65 @@
     if (t && t.finished) t.finished.then(done, done); else done();
   }
 
-  function contactsHTML() {
-    var c = S.contacts;
-    return '<a class="email" href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' +
-      '<div class="pills">' +
-      '<a href="' + esc(c.upwork) + '" target="_blank" rel="noopener">Hire on Upwork</a>' +
-      '<a href="' + esc(c.linkedin) + '" target="_blank" rel="noopener">LinkedIn</a>' +
-      '<a href="' + esc(c.instagram) + '" target="_blank" rel="noopener">Instagram</a>' +
-      '</div>';
+  /* ---------- Contact popup: every way to reach me, from any place on the page ---------- */
+  var SVG = function (d) { return '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>'; };
+  var ARROW_UP = SVG('<path d="M7 17L17 7M9 7h8v8"/>');
+  var contactDlg = null;
+  function contactRow(href, label, sub, primary) {
+    return '<a class="c-row' + (primary ? ' is-primary' : '') + '" href="' + esc(href) + '" target="_blank" rel="noopener">' +
+      '<span class="c-text"><span class="c-label">' + label + '</span><span class="c-sub">' + esc(sub) + '</span></span>' + ARROW_UP + '</a>';
   }
+  function handle(url) { return String(url).replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/$/, ''); }
+  function buildContact() {
+    var c = S.contacts;
+    contactDlg = document.createElement('dialog');
+    contactDlg.className = 'contact-pop';
+    contactDlg.setAttribute('aria-labelledby', 'c-title');
+    contactDlg.innerHTML = '<div class="c-card">' +
+      '<div class="c-head"><div><p class="c-status"><span class="cta-dot" aria-hidden="true"></span>Available for new projects</p>' +
+      '<h2 id="c-title">Have footage that needs a cut and a look?</h2></div>' +
+      '<button type="button" class="c-close" aria-label="Close">' + SVG('<path d="M6 6l12 12M18 6L6 18"/>') + '</button></div>' +
+      '<div class="c-mail"><a class="c-email" href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' +
+      '<button type="button" class="c-copy">Copy</button></div>' +
+      '<div class="c-list">' +
+      contactRow(c.upwork, 'Hire on Upwork', 'Top Rated Plus · 100% Job Success', true) +
+      contactRow(c.linkedin, 'LinkedIn', handle(c.linkedin)) +
+      contactRow(c.instagram, 'Instagram', handle(c.instagram)) +
+      '</div></div>';
+    document.body.appendChild(contactDlg);
+    var close = function () {
+      if (!contactDlg.open) return;
+      if (REDUCED || !contactDlg.animate) { contactDlg.close(); return; }
+      contactDlg.classList.add('closing');
+      setTimeout(function () { contactDlg.classList.remove('closing'); contactDlg.close(); }, 200);
+    };
+    $('.c-close', contactDlg).addEventListener('click', close);
+    contactDlg.addEventListener('click', function (e) { if (e.target === contactDlg) close(); });
+    contactDlg.addEventListener('cancel', function (e) { e.preventDefault(); close(); });
+    contactDlg.addEventListener('close', function () { document.body.style.overflow = ''; });
+    var copy = $('.c-copy', contactDlg);
+    copy.addEventListener('click', function () {
+      var done = function () { copy.textContent = 'Copied'; copy.classList.add('done'); setTimeout(function () { copy.textContent = 'Copy'; copy.classList.remove('done'); }, 1800); };
+      if (navigator.clipboard) navigator.clipboard.writeText(c.email).then(done, function () {}); else done();
+      track('contact/copy-email', 'Copy email');
+    });
+    contactDlg.querySelectorAll('.c-row, .c-email').forEach(function (a) {
+      a.addEventListener('click', function () { track('contact/' + a.textContent.trim().split(/\s/)[0].toLowerCase(), 'Contact: ' + a.textContent.trim()); });
+    });
+  }
+  function openContact() {
+    if (!contactDlg) buildContact();
+    if (dlg && dlg.open) dlg.close();
+    document.body.style.overflow = 'hidden';
+    contactDlg.showModal();
+    track('contact/open', 'Open contacts');
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-contact]');
+    if (!t) return;
+    e.preventDefault(); openContact();
+  });
+  if (location.hash === '#contact') setTimeout(openContact, 400);
 
   // All vertical videos for the carousel, built from the projects
   function verticalVideos() {
@@ -539,7 +589,6 @@
     }).join('');
     $('#upwork-all').href = S.contacts.upwork;
 
-    $('#contact-links').innerHTML = contactsHTML();
     wirePlayers();
     fillThumbs();
   }
