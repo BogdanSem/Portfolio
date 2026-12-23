@@ -35,13 +35,26 @@ button { font: inherit; color: inherit; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Header */
-.site-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-top: 28px; padding-bottom: 28px; }
+.site-header { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-top: 16px; padding-bottom: 16px; background: rgba(14, 14, 13, 0.82); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+html { scroll-padding-top: 84px; }
+/* the bar spans the whole window; its content lines up with the page */
+.site-header.wrap { max-width: none; padding-left: max(var(--pad), calc((100% - var(--wrap)) / 2 + var(--pad))); padding-right: max(var(--pad), calc((100% - var(--wrap)) / 2 + var(--pad))); }
+/* Contact button: always in reach, at the top of every page */
+.cta { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 20px 0 16px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 500; white-space: nowrap; transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s; }
+.cta:hover { background: var(--accent); }
+.cta:active { transform: scale(0.96); transition-duration: 0.08s; }
+.cta-dot { position: relative; width: 8px; height: 8px; border-radius: 50%; background: #3fb46b; }
+.cta-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: inherit; animation: cta-ping 2.4s ease-out infinite; }
+@keyframes cta-ping { 0% { transform: scale(1); opacity: 0.7; } 70%, 100% { transform: scale(2.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cta-dot::after { animation: none; } .cta:active { transform: none; } }
 .logo { font-size: 15px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
 .nav { display: flex; flex-wrap: wrap; gap: 28px; font-size: 14px; }
 .nav a { color: var(--ink-2); }
 .nav a:hover { color: var(--ink); }
 .status { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
 .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.back + .cta { margin-left: 4px; }
+.site-header .back { margin-left: auto; }
 .back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; color: var(--ink-2); }
 
 /* Hero: headline and a short side note, so the showreel starts inside the first screen */
@@ -232,7 +245,15 @@ figcaption { margin-top: 16px; font-size: 14px; color: var(--ink-3); }
   .hero { padding-top: 40px; }
   .reel { flex-basis: 64vw; }
   .play span { width: 68px; height: 68px; }
-  .nav { gap: 20px; }
+  .nav { display: none; }
+  .site-header { flex-wrap: nowrap; gap: 8px; }
+  .cta { padding: 0 16px 0 13px; gap: 8px; }
+  .back { margin-right: -4px; }
+  .back span { display: none; }
+  .logo { white-space: nowrap; font-size: 14px; letter-spacing: 0.06em; }
+  .back { min-width: 44px; justify-content: center; }
+  .site-header { padding-top: 10px; padding-bottom: 10px; }
+  html { scroll-padding-top: 72px; }
   .services li { flex-direction: column; gap: 6px; }
   .services span:last-child { text-align: left; }
 }
