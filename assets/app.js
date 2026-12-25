@@ -28,6 +28,11 @@
     return 'https://player.vimeo.com/video/' + encodeURIComponent(id) +
       '?autoplay=1&title=0&byline=0&portrait=0&dnt=1&color=e0b36a';
   }
+  // The address is kept in two parts in data/site.js, so mail-harvesting bots do not find it
+  function mail() { var e = S.contacts.email; return Array.isArray(e) ? e.join('@') : e; }
+  // Every project has its own page p/<slug>.html with its own link preview
+  function pageOf(p) { return 'p/' + encodeURIComponent(p.slug) + '.html'; }
+  function fullUrl(path) { return new URL(path, document.baseURI).href; }
   function cover(p) { return 'img/' + p.slug + '/' + (p.cover || 'cover.jpg'); }
   function frame(p, f) { return 'img/' + p.slug + '/' + f; }
   function bySlug(s) { return S.projects.filter(function (x) { return x.slug === s; })[0]; }
@@ -257,6 +262,36 @@
     });
   }
 
+  /* ---------- Browser "back" closes the open window instead of leaving the site ---------- */
+  var goingBack = false, reopen = null;
+  function urlWith(slug) {
+    var u = new URL(location.href);
+    if (slug) u.searchParams.set('v', slug); else u.searchParams.delete('v');
+    return u.pathname + u.search + u.hash;
+  }
+  function pushLayer(name, slug) { history.pushState({ layer: name }, '', slug ? urlWith(slug) : location.href); }
+  function leaveLayer(closeNow) {
+    if (goingBack) return;
+    if (history.state && history.state.layer) { goingBack = true; history.back(); return; }
+    closeNow(); history.replaceState(null, '', urlWith(''));
+  }
+  window.addEventListener('pageshow', function () { goingBack = false; });
+  window.addEventListener('popstate', function () {
+    goingBack = false;
+    var v = new URLSearchParams(location.search).get('v');
+    if (contactDlg && contactDlg.open) closeContact();
+    if (dlg && dlg.open) { if (!v) closeViewer(); }
+    else if (v && reopen) reopen(v);
+  });
+  // A link with ?v=<slug> opens that video straight away
+  function openFromLink(list) {
+    reopen = function (slug) {
+      for (var i = 0; i < list.length; i++) if (list[i].project.slug === slug) { openViewer(list, i, true); return; }
+    };
+    var v = new URLSearchParams(location.search).get('v');
+    if (v) reopen(v);
+  }
+
   // Viewer for vertical videos: player + project details on the side, arrows between videos
   var dlg, vList = [], vIndex = 0;
   var CHEV_L = '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
@@ -270,7 +305,8 @@
       (p.brief ? '<h3>The brief</h3><p>' + esc(p.brief) + '</p>' : '') +
       (p.did ? '<h3>What I did</h3><p>' + esc(p.did) + '</p>' : '') +
       (p.quote ? '<blockquote>“' + esc(p.quote.text) + '”<cite>' + esc(p.quote.source) + '</cite></blockquote>' : '') +
-      '<a class="v-link" href="project.html?p=' + encodeURIComponent(p.slug) + '">Open project page</a>';
+      '<div class="v-actions"><a class="v-link" href="' + pageOf(p) + '">Open project page</a>' +
+      '<button type="button" class="v-copy">Copy link</button></div>';
   }
   function mountVideo() {
     var v = vList[vIndex], media = $('.v-media', dlg);
@@ -291,6 +327,7 @@
     info.scrollTop = 0;
     dlg.classList.toggle('single', vList.length < 2);
     if (dir) {
+      history.replaceState(history.state, '', urlWith(v.project.slug));
       mountVideo();
       if (!REDUCED && media.animate) {
         media.animate([{ opacity: 0.2, transform: 'translateX(' + dir * 28 + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
@@ -318,7 +355,7 @@
     var clear = function () { from.style.viewTransitionName = ''; };
     if (t && t.finished) t.finished.then(clear, clear); else clear();
   }
-  function openViewer(list, i) {
+  function openViewer(list, i, fromLink) {
     if (!dlg) {
       dlg = document.createElement('dialog');
       dlg.className = 'viewer';
@@ -331,11 +368,18 @@
         '<button type="button" class="v-nav v-next" aria-label="Next video">' + CHEV_R + '</button>' +
         '</div>';
       document.body.appendChild(dlg);
-      $('.v-close', dlg).addEventListener('click', closeViewer);
+      $('.v-close', dlg).addEventListener('click', function () { leaveLayer(closeViewer); });
       $('.v-prev', dlg).addEventListener('click', function () { showItem(vIndex - 1, -1); });
       $('.v-next', dlg).addEventListener('click', function () { showItem(vIndex + 1, 1); });
-      dlg.addEventListener('click', function (e) { if (e.target === dlg || e.target.classList.contains('v-stage')) closeViewer(); });
-      dlg.addEventListener('cancel', function (e) { e.preventDefault(); closeViewer(); });
+      dlg.addEventListener('click', function (e) { if (e.target === dlg || e.target.classList.contains('v-stage')) leaveLayer(closeViewer); });
+      $('.v-info', dlg).addEventListener('click', function (e) {
+        var b = e.target.closest('.v-copy'); if (!b || !navigator.clipboard) return;
+        navigator.clipboard.writeText(fullUrl(pageOf(vList[vIndex].project))).then(function () {
+          b.textContent = 'Link copied'; b.classList.add('done');
+          setTimeout(function () { b.textContent = 'Copy link'; b.classList.remove('done'); }, 1800);
+        }, function () {});
+      });
+      dlg.addEventListener('cancel', function (e) { e.preventDefault(); leaveLayer(closeViewer); });
       dlg.addEventListener('keydown', function (e) {
         if (e.key === 'ArrowLeft') { e.preventDefault(); showItem(vIndex - 1, -1); }
         if (e.key === 'ArrowRight') { e.preventDefault(); showItem(vIndex + 1, 1); }
@@ -351,6 +395,7 @@
       dlg.addEventListener('close', function () { $('.v-media', dlg).innerHTML = ''; document.body.style.overflow = ''; });
     }
     stopPreview();
+    if (!fromLink) pushLayer('viewer', list[i].project.slug);
     vList = list; vIndex = i;
     var from = originOf(list[i]), media = $('.v-media', dlg);
     var open = function () {
@@ -371,7 +416,7 @@
   /* ---------- Contact popup: every way to reach me, from any place on the page ---------- */
   var SVG = function (d) { return '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>'; };
   var ARROW_UP = SVG('<path d="M7 17L17 7M9 7h8v8"/>');
-  var contactDlg = null;
+  var contactDlg = null, closeContact = function () {};
   function contactRow(href, label, sub, primary) {
     return '<a class="c-row' + (primary ? ' is-primary' : '') + '" href="' + esc(href) + '" target="_blank" rel="noopener">' +
       '<span class="c-text"><span class="c-label">' + label + '</span><span class="c-sub">' + esc(sub) + '</span></span>' + ARROW_UP + '</a>';
@@ -386,7 +431,7 @@
       '<div class="c-head"><div><p class="c-status"><span class="cta-dot" aria-hidden="true"></span>Available for new projects</p>' +
       '<h2 id="c-title">Have footage that needs a cut and a look?</h2></div>' +
       '<button type="button" class="c-close" aria-label="Close">' + SVG('<path d="M6 6l12 12M18 6L6 18"/>') + '</button></div>' +
-      '<div class="c-mail"><a class="c-email" href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' +
+      '<div class="c-mail"><a class="c-email" href="mailto:' + esc(mail()) + '">' + esc(mail()) + '</a>' +
       '<button type="button" class="c-copy">Copy</button></div>' +
       '<div class="c-list">' +
       contactRow(c.upwork, 'Hire on Upwork', 'Top Rated Plus · 100% Job Success', true) +
@@ -394,12 +439,13 @@
       contactRow(c.instagram, 'Instagram', handle(c.instagram)) +
       '</div></div>';
     document.body.appendChild(contactDlg);
-    var close = function () {
+    closeContact = function () {
       if (!contactDlg.open) return;
       if (REDUCED || !contactDlg.animate) { contactDlg.close(); return; }
       contactDlg.classList.add('closing');
       setTimeout(function () { contactDlg.classList.remove('closing'); contactDlg.close(); }, 200);
     };
+    var close = function () { leaveLayer(closeContact); };
     $('.c-close', contactDlg).addEventListener('click', close);
     contactDlg.addEventListener('click', function (e) { if (e.target === contactDlg) close(); });
     contactDlg.addEventListener('cancel', function (e) { e.preventDefault(); close(); });
@@ -407,7 +453,7 @@
     var copy = $('.c-copy', contactDlg);
     copy.addEventListener('click', function () {
       var done = function () { copy.textContent = 'Copied'; copy.classList.add('done'); setTimeout(function () { copy.textContent = 'Copy'; copy.classList.remove('done'); }, 1800); };
-      if (navigator.clipboard) navigator.clipboard.writeText(c.email).then(done, function () {}); else done();
+      if (navigator.clipboard) navigator.clipboard.writeText(mail()).then(done, function () {}); else done();
       track('contact/copy-email', 'Copy email');
     });
     contactDlg.querySelectorAll('.c-row, .c-email').forEach(function (a) {
@@ -416,7 +462,8 @@
   }
   function openContact() {
     if (!contactDlg) buildContact();
-    if (dlg && dlg.open) dlg.close();
+    if (contactDlg.open) return;
+    pushLayer('contact');
     document.body.style.overflow = 'hidden';
     contactDlg.showModal();
     track('contact/open', 'Open contacts');
@@ -445,7 +492,7 @@
   }
   function projectCard(p) {
     var img = thumb(p);
-    return '<a class="card" data-slug="' + esc(p.slug) + '" href="project.html?p=' + encodeURIComponent(p.slug) + '">' +
+    return '<a class="card" data-slug="' + esc(p.slug) + '" href="' + pageOf(p) + '">' +
       '<div class="thumb' + (p.vertical ? ' is-vertical' : '') + '"' + pvAttr(p) + '>' +
       (p.vertical ? '<img class="blur" src="' + esc(img) + '" alt="" loading="lazy">' : '') +
       '<img class="main" src="' + esc(img) + '" alt="' + esc(p.title) + '" loading="lazy" data-full="' + esc(cover(p)) + '" data-fallback-vimeo="' + esc(p.vimeo) + '">' +
@@ -591,27 +638,32 @@
 
     wirePlayers();
     fillThumbs();
+    openFromLink(vids);
   }
 
   /* ---------- Project ---------- */
   function project() {
-    var slug = new URLSearchParams(location.search).get('p');
-    var idx = S.projects.findIndex(function (p) { return p.slug === slug; });
-    if (idx < 0) idx = 0;
-    var p = S.projects[idx];
+    var slug = document.body.getAttribute('data-slug') || new URLSearchParams(location.search).get('p');
+    var p = bySlug(slug);
+    if (!p) {
+      $('#project').innerHTML = '<section class="wrap missing"><h1 class="h2">This project is no longer here.</h1><a class="v-link" href="index.html#work">See all work</a></section>';
+      return;
+    }
     var tops = S.projects.filter(function (x) { return !x.parent; });
     var ti = tops.indexOf(parentOf(p) || p);
     var nextP = tops[(ti + 1) % tops.length];
     document.title = p.title + ' — ' + S.name;
     // Search engines and link previews
-    var desc = (p.did || p.brief || (p.role + ' for ' + p.client)).replace(/\s+/g, ' ').slice(0, 155);
-    var here = location.origin + location.pathname + '?p=' + encodeURIComponent(p.slug);
+    var desc = (p.did || p.brief || (p.role + ' for ' + p.client)).replace(/\s+/g, ' ').trim();
+    if (desc.length > 155) desc = desc.slice(0, 154).replace(/[\s,.;:(]+\S*$/, '') + '…';
+    var here = fullUrl(pageOf(p));
     var setMeta = function (sel, attr, val) { var el = document.head.querySelector(sel); if (el) el.setAttribute(attr, val); };
     setMeta('meta[name="description"]', 'content', desc);
     setMeta('link[rel="canonical"]', 'href', here);
+    setMeta('meta[property="og:url"]', 'content', here);
     setMeta('meta[property="og:title"]', 'content', p.title + ' — ' + S.name);
     setMeta('meta[property="og:description"]', 'content', desc);
-    setMeta('meta[property="og:image"]', 'content', new URL(cover(p), location.href).href);
+    setMeta('meta[property="og:image"]', 'content', fullUrl(cover(p)));
 
     var out = [];
     out.push('<section class="wrap p-head">' +
@@ -656,17 +708,17 @@
         '<blockquote>“' + esc(p.quote.text) + '”</blockquote><figcaption>' + esc(p.quote.source) + '</figcaption></figure></section>');
     }
 
-    out.push('<section class="wrap" style="padding-top:120px;padding-bottom:64px"><a class="next" href="project.html?p=' + encodeURIComponent(nextP.slug) + '">' +
+    out.push('<section class="wrap" style="padding-top:120px;padding-bottom:64px"><a class="next" href="' + pageOf(nextP) + '">' +
       '<span><span class="small" style="display:block">Next project</span><span class="big">' + esc(nextP.title) + '</span></span>' +
       '<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></section>');
 
     var main = $('#project');
     main.innerHTML = out.join('');
+    var famList = famReels.map(function (x) { return { vimeo: x.vimeo, title: x.title, project: x }; });
     main.querySelectorAll('.versions .reel').forEach(function (b) {
-      b.addEventListener('click', function () {
-        openViewer(famReels.map(function (x) { return { vimeo: x.vimeo, title: x.title, project: x }; }), +b.getAttribute('data-i'));
-      });
+      b.addEventListener('click', function () { openViewer(famList, +b.getAttribute('data-i')); });
     });
+    openFromLink(famList);
     wirePlayers(main);
     fillThumbs(main);
   }

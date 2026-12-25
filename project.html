@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://gc.zgo.at; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.vimeocdn.com https://*.goatcounter.com; font-src 'self'; media-src 'self'; connect-src 'self' https://vimeo.com https://*.goatcounter.com; frame-src https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
@@ -9,13 +11,15 @@
 <title>Project — Bohdan Semchyshyn</title>
 <meta name="description" content="Video editing and color grading project by Bohdan Semchyshyn.">
 <link rel="canonical" href="">
+<meta property="og:type" content="article">
+<meta property="og:url" content="">
+<meta name="twitter:card" content="summary_large_image">
 <meta property="og:title" content="">
 <meta property="og:description" content="">
 <meta property="og:image" content="">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css">
+<link rel="preload" href="assets/fonts/inter-tight-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/fonts.css?v=20261225">
+<link rel="stylesheet" href="assets/style.css?v=20261225">
 </head>
 <body data-page="project">
 
@@ -35,13 +39,6 @@
   <span>Edited &amp; graded in DaVinci Resolve · Remote from Ukraine</span>
 </footer>
 
-<script>
-  // Always load fresh data, so changes from the admin panel show up right away
-  (function () {
-    var v = Date.now();
-    function load(src, next) { var s = document.createElement('script'); s.src = src + '?v=' + v; s.onload = next; document.body.appendChild(s); }
-    load('data/site.js', function () { load('assets/app.js'); });
-  })();
-</script>
+<script src="assets/boot.js?v=20261225"></script>
 </body>
 </html>

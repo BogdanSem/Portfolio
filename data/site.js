@@ -22,7 +22,7 @@ window.SITE = {
   role: "Video editor & colorist",
   available: true,
   contacts: {
-    email: "bogdansem19@gmail.com",
+    email: ["bogdansem19", "gmail.com"],
     upwork: "https://www.upwork.com/freelancers/~01e246fc8834e12b64",
     linkedin: "https://www.linkedin.com/in/bohdan-semchyshyn",
     instagram: "https://www.instagram.com/semchyshyn_b"

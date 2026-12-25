@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://gc.zgo.at; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.vimeocdn.com https://*.goatcounter.com; font-src 'self'; media-src 'self'; connect-src 'self' https://vimeo.com https://*.goatcounter.com; frame-src https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
@@ -10,14 +12,14 @@
 <meta name="description" content="Video editor and colorist working in DaVinci Resolve. Editing, color grading and finishing for commercials, brand stories, documentaries and social ads.">
 <meta property="og:title" content="Bohdan Semchyshyn — Video Editor &amp; Colorist">
 <meta property="og:description" content="Editing, color grading and finishing in DaVinci Resolve for brands, agencies and creators.">
+<meta name="twitter:card" content="summary_large_image">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://bogdansem.github.io/Portfolio/">
 <link rel="canonical" href="https://bogdansem.github.io/Portfolio/">
 <meta property="og:image" content="https://bogdansem.github.io/Portfolio/img/showreel/cover.jpg">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css">
+<link rel="preload" href="assets/fonts/inter-tight-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/fonts.css?v=20261225">
+<link rel="stylesheet" href="assets/style.css?v=20261225">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Person","name":"Bohdan Semchyshyn","jobTitle":"Video Editor and Colorist","url":"https://bogdansem.github.io/Portfolio/","knowsAbout":["Video editing","Color grading","DaVinci Resolve"],"sameAs":["https://www.upwork.com/freelancers/~01e246fc8834e12b64","https://www.linkedin.com/in/bohdan-semchyshyn","https://www.instagram.com/semchyshyn_b","https://vimeo.com/bohdansemchyshy"]}
 </script>
@@ -100,6 +102,16 @@
     </div>
   </section>
 
+  <section class="wrap section" aria-labelledby="how-title">
+    <h2 id="how-title" class="h2">How we work</h2>
+    <ol class="steps">
+      <li><h3>Brief</h3><p>You send the footage, references and where the video will run.</p></li>
+      <li><h3>First version</h3><p>I edit or grade it and send you a version to watch.</p></li>
+      <li><h3>Your notes</h3><p>You leave comments, I refine the cut and the color.</p></li>
+      <li><h3>Delivery</h3><p>Final files in the formats you need, from 16:9 to 9:16.</p></li>
+    </ol>
+  </section>
+
 </main>
 
 <footer class="wrap site-footer">
@@ -107,13 +119,6 @@
   <span>Edited &amp; graded in DaVinci Resolve · Remote from Ukraine</span>
 </footer>
 
-<script>
-  // Always load fresh data, so changes from the admin panel show up right away
-  (function () {
-    var v = Date.now();
-    function load(src, next) { var s = document.createElement('script'); s.src = src + '?v=' + v; s.onload = next; document.body.appendChild(s); }
-    load('data/site.js', function () { load('assets/app.js'); });
-  })();
-</script>
+<script src="assets/boot.js?v=20261225"></script>
 </body>
 </html>
